@@ -124,6 +124,11 @@ class Configuracion(BaseSettings):
     chrome_perfil_dir: str = Field("Default", validation_alias="CHROME_PERFIL_DIR")
     chrome_puerto: int = Field(9222, validation_alias="CHROME_PUERTO")
 
+    # D74: el lector dedicado. Node corre el servidor de Playwright MCP que usa
+    # `claude -p` en vez de la extensión. Vacío = se busca en el PATH y en las
+    # rutas habituales (el PATH de launchd no es el de la terminal).
+    node_bin: str = Field("", validation_alias="NODE_BIN")
+
     # Logs en JSON: cómodo para archivo y para soporte, ilegible en una
     # terminal. Por defecto, JSON en todo lo que no sea local.
     log_json: bool | None = Field(None, validation_alias="LOG_JSON")

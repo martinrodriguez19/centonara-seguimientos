@@ -297,6 +297,18 @@ PYTHON="$REPO/agente/.venv/bin/python"
 [ -x "$PYTHON" ] || { echo "  MAL: no quedó $PYTHON" >&2; exit 1; }
 echo "  ok  entorno listo"
 
+# D74: el lector dedicado (Playwright MCP). Opcional y sin frenar nada: sin
+# Node no se instala, y el agente lo instala solo el día que haya Node.
+if command -v npm >/dev/null 2>&1 && [ -f "$REPO/lector/package.json" ]; then
+  if (cd "$REPO/lector" && npm install --no-audit --no-fund --omit=dev >/dev/null 2>&1); then
+    echo "  ok  lector dedicado instalado"
+  else
+    echo "  aviso: no se pudo instalar el lector dedicado (npm). El agente lo reintenta al arrancar."
+  fi
+else
+  echo "  aviso: sin Node no se instala el lector dedicado (opcional, D74)."
+fi
+
 # ---------------------------------------------------------------------------
 titulo "[5/8] Los datos de esta máquina"
 #

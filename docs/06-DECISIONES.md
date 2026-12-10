@@ -1781,6 +1781,43 @@ Claude Code que ese token reemplaza.
 **Qué la revertiría.** Lo mismo que a D68: que el token filtrado cueste más que un `/login`
 vencido. Ahí se borra del panel y de los `.env`.
 
+### D74 — Lector dedicado: leer WhatsApp sin la extensión, elegible por máquina *(10/12/2026; en prueba)*
+
+**Contexto.** D73 resolvió Claude Code, pero LISTAR y BORRADORES siguen yendo por `claude -p
+--chrome`, es decir por la extensión Claude in Chrome. Esa extensión tiene su propia sesión de
+claude.ai, que ningún token reemplaza, y es la que se corta cada pocas semanas y obliga a ir a
+la máquina del cliente.
+
+**Decisión.**
+1. Un segundo camino de lectura: `claude -p --mcp-config <lector/mcp-lector.json>
+   --strict-mcp-config --allowedTools mcp__playwright`, con Playwright MCP sobre el **navegador
+   dedicado** de D24. Sólo necesita el token de D73. La sesión que puede vencer es la de WhatsApp
+   del navegador dedicado, que se vuelve a vincular con un QR desde el celular, sin código de mail.
+2. Se elige **por máquina** en el panel (Máquina → Sesiones → «Cómo lee WhatsApp»). El valor
+   (`vendedores.motor_lectura`) viaja en `job.vigente` de LISTAR y BORRADORES, leído al
+   entregar: vale también para lo que ya estaba en cola. Ausente, o con un agente viejo, es la
+   extensión. Volver atrás es apretar el otro botón.
+3. Los prompts no se duplican: `lector_dedicado.adaptar_prompt` cambia sólo el PASO 0
+   (`select_browser` + deviceId) por el de las herramientas `browser_*`, y prohíbe `submit` y
+   Enter al escribir. El JSON de salida es el mismo, así que el backend no distingue.
+4. El perfil dedicado se comparte con el motor de envío y la vigía: antes de cada lectura se
+   cierra el navegador del motor y se retiene su candado (`main._abrir_pagina.liberar`).
+5. El agente reporta en el latido si puede usarlo (`lector_dedicado`: "ok" o "falta: …"). El
+   panel no deja elegirlo si no está listo (409). Si falta, el agente instala
+   `lector/package.json` solo al arrancar cuando hay Node. Sin Node no hace nada.
+6. Con el lector dedicado, las sesiones `whatsapp` y `claude_extension` no alertan ni sacan a la
+   máquina de las corridas; manda `whatsapp_motor`. En la página pública, el semáforo de Claude
+   pasa a ser Claude Code y no tiene botón (lo arregla el dueño desde el panel).
+7. Sin fallback automático a la extensión mientras está en prueba: si el lector dedicado falla,
+   el job vuelve `NAVEGADOR_AUSENTE` con el motivo, para medirlo de verdad.
+
+**Pendiente.** No se probó contra WhatsApp real antes de escribirlo. `@playwright/mcp` está en
+`latest`: fijar la versión cuando el piloto la valide. Medir costo por chat contra la extensión
+(las capturas de Playwright pueden gastar más tokens).
+
+**Qué la revertiría.** Que el costo por chat o la tasa de error sean claramente peores que con la
+extensión, o que la sesión de WhatsApp dedicada se caiga más seguido que la de claude.ai.
+
 ---
 
 ## Descartadas

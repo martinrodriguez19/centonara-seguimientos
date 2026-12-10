@@ -42,7 +42,7 @@ export function TarjetaDeConexion({
             nombre={t.claude}
             semaforo={conexion.claude}
             ocupado={ocupado}
-            onReconectar={() => onReconectar("claude")}
+            onReconectar={conexion.dedicado ? undefined : () => onReconectar("claude")}
           />
         </div>
       ) : (
@@ -70,7 +70,8 @@ function Renglon({
   nombre: string;
   semaforo: Semaforo;
   ocupado: boolean;
-  onReconectar: () => void;
+  /** Sin esto no hay nada que el vendedor pueda reconectar (D74). */
+  onReconectar?: () => void;
 }) {
   return (
     <div className="space-y-3 py-3">
@@ -88,7 +89,10 @@ function Renglon({
           {TEXTO[semaforo]}
         </span>
       </div>
-      {semaforo === "caida" && (
+      {semaforo === "caida" && !onReconectar && (
+        <p className="text-lg text-muted-foreground">{t.claudeLoResuelveElDueno}</p>
+      )}
+      {semaforo === "caida" && onReconectar && (
         <BotonGrande
           disabled={ocupado}
           onClick={onReconectar}

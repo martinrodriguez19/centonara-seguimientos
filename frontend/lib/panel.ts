@@ -63,7 +63,14 @@ export type Maquina = {
   linea_equivocada?: boolean;
   /** D73: si usa el token de Claude cargado en el panel. `null` sin token cargado. */
   claude_token_al_dia?: boolean | null;
+  /** D74: con qué lee WhatsApp: la extensión de Chrome o el navegador dedicado. */
+  motor_lectura?: MotorLectura;
+  /** D74: si puede leer con el navegador dedicado: "ok", "falta: …", o `null` en un agente viejo. */
+  lector_dedicado?: string | null;
 };
+
+/** D74: los dos navegadores con los que una máquina puede leer WhatsApp. */
+export type MotorLectura = "extension" | "dedicado";
 
 /** Las cuatro sesiones de una máquina (D69). */
 export type NombreDeSesion = "whatsapp" | "claude_extension" | "claude_cli" | "whatsapp_motor";
@@ -519,6 +526,8 @@ export const editarMaquina = (
     quitar_pausa_cuota?: boolean;
     /** D72: el número de la línea. "" lo borra; el backend lo pasa a E.164 o contesta 422. */
     telefono_linea?: string;
+    /** D74: "dedicado" sólo si la máquina reporta el lector listo; si no, 409. */
+    motor_lectura?: MotorLectura;
   },
 ) =>
   pedir<{ ok: boolean }>(`/vendedores/${maquina}`, conCuerpo("PATCH", cambios));

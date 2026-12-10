@@ -1,0 +1,8 @@
+{
+  "name": "centonara-lector",
+  "private": true,
+  "description": "D74: el servidor de Playwright MCP con el que claude -p lee WhatsApp en el navegador dedicado. Lo instala el agente (o el instalador) con npm install en esta carpeta.",
+  "dependencies": {
+    "@playwright/mcp": "latest"
+  }
+}

@@ -31,6 +31,8 @@ export type ConexionPublica = {
   whatsapp: Semaforo;
   claude: Semaforo;
   reconexion: ReconexionPublica | null;
+  /** D74: lee con el navegador dedicado; Claude no tiene sesión de navegador que reconectar. */
+  dedicado?: boolean;
 };
 
 export type Conexiones = {

@@ -295,6 +295,20 @@ $PYTHON = Join-Path $Repo "agente\.venv\Scripts\python.exe"
 if (-not (Test-Path $PYTHON)) { Mal "no quedó $PYTHON"; exit 1 }
 Ok "entorno listo"
 
+# D74: el lector dedicado (Playwright MCP). Opcional y sin frenar nada: sin
+# Node no se instala, y el agente lo instala solo el día que haya Node.
+$LECTOR = Join-Path $Repo "lector"
+if ((Get-Command npm -ErrorAction SilentlyContinue) -and (Test-Path (Join-Path $LECTOR "package.json"))) {
+    Push-Location $LECTOR
+    try {
+        npm install --no-audit --no-fund --omit=dev | Out-Null
+        if ($LASTEXITCODE -eq 0) { Ok "lector dedicado instalado" }
+        else { Write-Host "  aviso: no se pudo instalar el lector dedicado (npm). El agente lo reintenta al arrancar." }
+    } finally { Pop-Location }
+} else {
+    Write-Host "  aviso: sin Node no se instala el lector dedicado (opcional, D74)."
+}
+
 # ---------------------------------------------------------------------------
 Titulo "[5/8] Los datos de esta máquina"
 

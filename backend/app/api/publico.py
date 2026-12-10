@@ -64,6 +64,9 @@ class ConexionPublica(BaseModel):
     whatsapp: Semaforo
     claude: Semaforo
     reconexion: Reconexion | None = None
+    #  D74: lee con el navegador dedicado. Claude es Claude Code (lo resuelve el
+    #  token del panel): no hay sesión de claude.ai que reconectar.
+    dedicado: bool = False
 
 
 class RespuestaConexiones(BaseModel):
@@ -114,6 +117,7 @@ def _publica(vendedor: dict, config: dict, ahora: datetime) -> ConexionPublica:
         whatsapp=conexiones.semaforo_whatsapp(vendedor, config),
         claude=conexiones.semaforo_claude(vendedor),
         reconexion=_reconexion(vendedor, ahora),
+        dedicado=conexiones.lee_con_dedicado(vendedor),
     )
 
 
@@ -147,6 +151,13 @@ async def reconectar(
     vendedor = await base["vendedores"].find_one({"maquina": maquina, "activo": True})
     if vendedor is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "no existe esa computadora")
+
+    if tipo == "claude" and conexiones.lee_con_dedicado(vendedor):
+        raise HTTPException(
+            status.HTTP_409_CONFLICT,
+            "Esta computadora no usa la sesión de Claude del navegador: "
+            "no hace falta reconectarla.",
+        )
 
     config = await configuracion.obtener(base)
     accion = _ACCION_DE[tipo]

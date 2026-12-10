@@ -931,6 +931,22 @@ export const textos = {
     tokenAlDia: "usa el del panel",
     tokenOtro: "todavía no recibió el del panel",
     tokenSinCargar: "no hay token cargado en el panel",
+    // D74
+    lector: "Cómo lee WhatsApp",
+    lectorAyuda:
+      "Con la extensión, Claude lee el WhatsApp del Chrome del vendedor y necesita la sesión de claude.ai de esa extensión, que vence. Con el navegador dedicado lee el WhatsApp del navegador propio del sistema y sólo necesita el token de Claude: no hay sesión de claude.ai que se corte.",
+    lectorExtension: "Extensión de Chrome",
+    lectorDedicado: "Navegador dedicado (prueba)",
+    lectorCambiado: (dedicado: boolean) =>
+      dedicado
+        ? "Listo: los próximos trabajos de lectura usan el navegador dedicado."
+        : "Listo: los próximos trabajos de lectura usan la extensión.",
+    lectorNoDisponible: (motivo: string | null | undefined) =>
+      motivo
+        ? `Esta máquina todavía no puede usar el navegador dedicado: ${motivo.replace(/^falta: /, "")}.`
+        : "Esta máquina no reportó el lector dedicado: falta actualizar el agente.",
+    lectorSinExtension: "Esta máquina lee con el navegador dedicado: la sesión de Claude del navegador no se usa.",
+    lectorChip: "lector dedicado",
   },
 
   tokenClaude: {
@@ -991,6 +1007,8 @@ export const textos = {
     desconectado: "Desconectado",
     noSeSabe: "No se sabe todavía",
     volverAConectar: "Volver a conectar",
+    // D74: con el lector dedicado, Claude es Claude Code y lo arregla el dueño desde el panel.
+    claudeLoResuelveElDueno: "No tenés que hacer nada: avisale al dueño del sistema.",
     dormida: "La computadora está dormida: mové el mouse",
     apagada: "La computadora está apagada o sin internet",
     volver: "Volver a la lista",

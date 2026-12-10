@@ -13,6 +13,7 @@ import {
   reconectarMaquina,
   type EstadoDeSesion,
   type Maquina,
+  type MotorLectura,
   type NombreDeSesion,
 } from "@/lib/panel";
 import { textos } from "@/lib/textos";
@@ -99,6 +100,7 @@ export function Sesiones({ maquina }: { maquina: Maquina }) {
           {/* Con `key`: cuando el backend devuelve el número normalizado, el
               campo vuelve a mostrar el guardado y no lo que se tipeó. */}
           <Linea key={maquina.telefono_linea ?? ""} maquina={maquina} />
+          <Lector maquina={maquina} />
           <Reconectar maquina={maquina} />
         </div>
       </div>
@@ -206,6 +208,57 @@ function Linea({ maquina }: { maquina: Maquina }) {
   );
 }
 
+/**
+ * Con qué lee WhatsApp esta máquina (D74).
+ *
+ * El navegador dedicado se puede elegir sólo si la máquina dice que lo tiene
+ * listo; volver a la extensión, siempre. El cambio vale desde el próximo
+ * trabajo de lectura, también para los que ya estaban en cola.
+ */
+function Lector({ maquina }: { maquina: Maquina }) {
+  const clienteQuery = useQueryClient();
+  const { avisar } = useAvisos();
+  const actual: MotorLectura = maquina.motor_lectura ?? "extension";
+  const disponible = maquina.lector_dedicado === "ok";
+
+  const cambiar = useMutation({
+    mutationFn: (motor_lectura: MotorLectura) => editarMaquina(maquina.maquina, { motor_lectura }),
+    onSuccess: (_, motor) => avisar(t.lectorCambiado(motor === "dedicado")),
+    onError: (error) => avisar(error.message || t.avisoFallo, "critico"),
+    onSettled: () => clienteQuery.invalidateQueries({ queryKey: ["estado"] }),
+  });
+
+  const opciones: { valor: MotorLectura; texto: string; deshabilitada: boolean }[] = [
+    { valor: "extension", texto: t.lectorExtension, deshabilitada: false },
+    { valor: "dedicado", texto: t.lectorDedicado, deshabilitada: !disponible && actual !== "dedicado" },
+  ];
+
+  return (
+    <section className="space-y-3 rounded-xl border bg-card p-5 sombra-suave">
+      <div>
+        <h2 className="text-sm font-semibold">{t.lector}</h2>
+        <p className="text-xs text-muted-foreground">{t.lectorAyuda}</p>
+      </div>
+      <div className="flex flex-wrap gap-2" role="radiogroup" aria-label={t.lector}>
+        {opciones.map((opcion) => (
+          <Button
+            key={opcion.valor}
+            size="sm"
+            role="radio"
+            aria-checked={actual === opcion.valor}
+            variant={actual === opcion.valor ? "default" : "outline"}
+            disabled={cambiar.isPending || opcion.deshabilitada || actual === opcion.valor}
+            onClick={() => cambiar.mutate(opcion.valor)}
+          >
+            {opcion.texto}
+          </Button>
+        ))}
+      </div>
+      {!disponible && <p className="text-xs text-muted-foreground">{t.lectorNoDisponible(maquina.lector_dedicado)}</p>}
+    </section>
+  );
+}
+
 /** Los botones del vendedor, apretados por el dueño (D70). */
 function Reconectar({ maquina }: { maquina: Maquina }) {
   const clienteQuery = useQueryClient();
@@ -229,13 +282,16 @@ function Reconectar({ maquina }: { maquina: Maquina }) {
         <Button size="sm" variant="outline" disabled={pedir.isPending} onClick={() => pedir.mutate("whatsapp")}>
           {t.reconectarWhatsapp}
         </Button>
-        <Button size="sm" variant="outline" disabled={pedir.isPending} onClick={() => pedir.mutate("claude")}>
-          {t.reconectarClaude}
-        </Button>
+        {maquina.motor_lectura !== "dedicado" && (
+          <Button size="sm" variant="outline" disabled={pedir.isPending} onClick={() => pedir.mutate("claude")}>
+            {t.reconectarClaude}
+          </Button>
+        )}
         <Button size="sm" variant="outline" disabled={pedir.isPending} onClick={() => pedir.mutate("verificar")}>
           {t.verificar}
         </Button>
       </div>
+      {maquina.motor_lectura === "dedicado" && <p className="text-xs text-muted-foreground">{t.lectorSinExtension}</p>}
     </section>
   );
 }

@@ -47,3 +47,7 @@ docs/*.pdf
 docs/*.docx
 # Y la página web de los comandos, que sale del mismo .md y se publica aparte.
 docs/*.html
+
+# --- D74: lo que escribe el agente en lector/ ---
+lector/mcp-lector.json
+lector/package-lock.json
