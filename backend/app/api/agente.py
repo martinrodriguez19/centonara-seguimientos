@@ -133,6 +133,9 @@ class Latido(Estricto):
     # D73: el hash corto del token de Claude que usa la máquina; "" si no tiene.
     # Nunca el valor.
     claude_token_hash: Annotated[str | None, Field(max_length=64)] = None
+    # D74: si la máquina puede leer con el navegador dedicado: "ok" o
+    # "falta: <qué>". Un agente viejo no lo manda.
+    lector_dedicado: Annotated[str | None, Field(max_length=200)] = None
     # D70: las reconexiones que ejecutó desde el latido anterior.
     acciones_hechas: Annotated[list[AccionHecha], Field(max_length=20)] = Field(
         default_factory=list
@@ -296,6 +299,11 @@ async def proximo_job(maquina: Maquina):
     if job["tipo"] == cola.Tipo.ENVIAR:
         config = await configuracion.obtener(base)
         vigente["destinos_permitidos"] = config.get("destinos_permitidos", [])
+    elif job["tipo"] in (cola.Tipo.LISTAR, cola.Tipo.BORRADORES):
+        # D74: con qué navegador lee esta máquina, leído al entregar: un cambio
+        # en el panel vale también para lo que ya estaba en cola. Un agente
+        # viejo lo ignora y sigue con la extensión.
+        vigente["motor_lectura"] = conexiones.motor_lectura(maquina)
 
     return JobEntregado(
         id=str(job["_id"]), tipo=job["tipo"], payload=job["payload"], vigente=vigente
@@ -449,6 +457,7 @@ async def latido(cuerpo: Latido, maquina: Maquina) -> dict[str, Any]:
         ),
         numero_vinculado=cuerpo.numero_vinculado,
         claude_token_hash=cuerpo.claude_token_hash,
+        lector_dedicado=cuerpo.lector_dedicado,
         acciones_hechas=[a.model_dump() for a in cuerpo.acciones_hechas],
         ahora=ahora,
     )

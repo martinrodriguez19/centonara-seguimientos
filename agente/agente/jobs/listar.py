@@ -24,6 +24,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from agente import lector_dedicado
 from agente.jobs.claude_code import TIMEOUT_LISTAR, Invocacion, invocar, rellenar
 from agente.logging import obtener_logger
 
@@ -86,6 +87,7 @@ async def listar(
     barrido_hasta_dias: int = 3650,
     ya_vistos: list[str] | None = None,
     invocador=invocar,
+    mcp_config: Path | None = None,
 ) -> Resultado:
     """Lee chats según la estrategia y devuelve lo que se pudo leer con certeza.
 
@@ -96,8 +98,13 @@ async def listar(
       MÁS VIEJOS con antigüedad menor o igual al cursor `barrido_hasta_dias`,
       salteando los `ya_vistos` de la tanda anterior. El cursor lo lleva el
       backend, por máquina.
+
+    Con `mcp_config` (D74) lee con el navegador dedicado en vez de la
+    extensión: no hace falta deviceId —ese navegador es uno solo y es de esta
+    máquina— y el prompt cambia sólo su PASO 0.
     """
-    if not device_id:
+    dedicado = mcp_config is not None
+    if not device_id and not dedicado:
         # Problema #5 del MVP. Sin esto, con más de un Chrome conectado a la
         # cuenta, headless elige cualquiera — y "cualquiera" puede ser el Chrome
         # de otra máquina, con el WhatsApp de otra persona.
@@ -121,6 +128,10 @@ async def listar(
             "YA_VISTOS": ("\n".join(f"  - {nombre}" for nombre in nombres_vistos) or "  (ninguno)"),
         },
     )
+    extra: dict[str, Any] = {}
+    if dedicado:
+        prompt = lector_dedicado.adaptar_prompt(prompt)
+        extra["mcp_config"] = mcp_config
 
     invocacion = await invocador(
         prompt,
@@ -130,11 +141,18 @@ async def listar(
         #  Leer chats con el navegador de por medio tarda, y el barrido tarda
         #  mucho más: no entra en el timeout por defecto.
         timeout=TIMEOUT_LISTAR,
+        **extra,
     )
     if not invocacion.ok:
         return _desde_invocacion(invocacion)
 
-    return _interpretar(invocacion, run_id=run_id)
+    return _interpretar(invocacion, run_id=run_id, dedicado=dedicado)
+
+
+def _que_significa(motivo: str, *, dedicado: bool) -> str:
+    if dedicado and motivo in lector_dedicado.QUE_SIGNIFICA:
+        return lector_dedicado.QUE_SIGNIFICA[motivo]
+    return QUE_SIGNIFICA.get(motivo, motivo)
 
 
 def _desde_invocacion(invocacion: Invocacion) -> Resultado:
@@ -148,7 +166,7 @@ def _desde_invocacion(invocacion: Invocacion) -> Resultado:
     )
 
 
-def _interpretar(invocacion: Invocacion, *, run_id: str) -> Resultado:
+def _interpretar(invocacion: Invocacion, *, run_id: str, dedicado: bool = False) -> Resultado:
     datos = invocacion.datos or {}
     comunes = {
         "raw": invocacion.raw,
@@ -179,7 +197,7 @@ def _interpretar(invocacion: Invocacion, *, run_id: str) -> Resultado:
             False,
             codigo,
             {
-                "motivo": QUE_SIGNIFICA.get(motivo, motivo),
+                "motivo": _que_significa(motivo, dedicado=dedicado),
                 "codigo_del_prompt": motivo,
                 "detalle": str(datos.get("detalle", ""))[:500],
             },

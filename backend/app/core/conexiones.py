@@ -133,6 +133,7 @@ async def registrar(
     sesiones: dict[str, dict[str, str]] | None = None,
     numero_vinculado: str | None = None,
     claude_token_hash: str | None = None,
+    lector_dedicado: str | None = None,
     acciones_hechas: list[dict[str, str]] | None = None,
     ahora: datetime | None = None,
 ) -> None:
@@ -163,6 +164,8 @@ async def registrar(
         cambios["numero_vinculado"] = _solo_digitos(numero_vinculado) or None
     if claude_token_hash is not None:
         cambios["claude_token_hash"] = claude_token_hash[:64] or None
+    if lector_dedicado is not None:
+        cambios["lector_dedicado"] = lector_dedicado[:200] or None
 
     if cambios:
         operacion["$set"] = cambios
@@ -194,12 +197,40 @@ def _caida_con_autoridad(vendedor: dict[str, Any], sesion: str) -> bool:
     return observacion.get("estado") == CAIDA and observacion.get("fuente") in CON_AUTORIDAD
 
 
+# ---------------------------------------------------------------------------
+# El lector dedicado (D74)
+# ---------------------------------------------------------------------------
+
+LECTURA_EXTENSION = "extension"
+LECTURA_DEDICADO = "dedicado"
+
+
+def motor_lectura(vendedor: dict[str, Any]) -> str:
+    """Con qué lee WhatsApp esta máquina: la extensión (siempre, salvo que el panel diga otra)."""
+    return (
+        LECTURA_DEDICADO if vendedor.get("motor_lectura") == LECTURA_DEDICADO else LECTURA_EXTENSION
+    )
+
+
+def lee_con_dedicado(vendedor: dict[str, Any]) -> bool:
+    return motor_lectura(vendedor) == LECTURA_DEDICADO
+
+
+def lector_disponible(vendedor: dict[str, Any]) -> bool:
+    return vendedor.get("lector_dedicado") == "ok"
+
+
 def excluida_por_sesion(vendedor: dict[str, Any]) -> str | None:
     """Por qué esta máquina no entra a una corrida por sus sesiones (D69.4), o `None`.
 
     Sólo lo que dijo un job o la sonda. Si la heurística del disco se equivoca,
     la máquina sigue entrando y el job dice la verdad.
+
+    Con el lector dedicado (D74) lo que importa es el WhatsApp del navegador
+    dedicado: la extensión y el Chrome del vendedor no se usan para leer.
     """
+    if lee_con_dedicado(vendedor):
+        return "sin_whatsapp" if _caida_con_autoridad(vendedor, "whatsapp_motor") else None
     if _caida_con_autoridad(vendedor, "whatsapp"):
         return "sin_whatsapp"
     if _caida_con_autoridad(vendedor, "claude_extension"):
@@ -318,7 +349,12 @@ def _combinar(estados: list[str]) -> str:
 
 
 def semaforo_whatsapp(vendedor: dict[str, Any], config: dict[str, Any]) -> str:
-    """WhatsApp para el vendedor: el de su Chrome, y el del motor si esa ruta se usa."""
+    """WhatsApp para el vendedor: el de su Chrome, y el del motor si esa ruta se usa.
+
+    Con el lector dedicado (D74), sólo el del motor: es el único que se usa.
+    """
+    if lee_con_dedicado(vendedor):
+        return estado_de(vendedor, "whatsapp_motor")
     estados = [estado_de(vendedor, "whatsapp")]
     if (config.get("modo_borrador") or "playwright") != "extension":
         estados.append(estado_de(vendedor, "whatsapp_motor"))
@@ -326,7 +362,12 @@ def semaforo_whatsapp(vendedor: dict[str, Any], config: dict[str, Any]) -> str:
 
 
 def semaforo_claude(vendedor: dict[str, Any]) -> str:
-    """Claude para el vendedor: sólo la extensión. Claude Code lo resuelve el token (D73)."""
+    """Claude para el vendedor: sólo la extensión. Claude Code lo resuelve el token (D73).
+
+    Con el lector dedicado (D74) la extensión no se usa: el semáforo es Claude Code.
+    """
+    if lee_con_dedicado(vendedor):
+        return estado_de(vendedor, "claude_cli")
     return estado_de(vendedor, "claude_extension")
 
 

@@ -179,6 +179,7 @@ async def invocar(
     timeout: float = TIMEOUT,  # noqa: ASYNC109
     correr: Correr | None = None,
     en_vivo: bool = False,
+    mcp_config: Path | None = None,
 ) -> Invocacion:
     """Le pasa el prompt a Claude Code y devuelve el JSON que contestó.
 
@@ -192,6 +193,12 @@ async def invocar(
     que el proceso alcanzó a decir queda en `raw` —es lo que lee BORRADORES para
     no perder los chats ya hechos—. Con una respuesta normal, el sobre del final
     es el mismo de `--output-format json` y se lee igual.
+
+    `mcp_config` (D74) cambia el navegador: en vez de `--chrome` (la extensión,
+    en el Chrome del vendedor), Playwright MCP sobre el navegador dedicado.
+    `--strict-mcp-config` deja afuera cualquier otro servidor de la máquina, y
+    `--allowedTools` habilita sus herramientas sin tocar `~/.claude/settings.json`.
+    Sin `mcp_config` el comando es el de siempre.
     """
     if not claude_bin:
         return Invocacion(
@@ -203,7 +210,17 @@ async def invocar(
         comando = [claude_bin, "-p", "--output-format", "stream-json", "--verbose"]
     else:
         comando = [claude_bin, "-p", "--output-format", "json"]
-    if con_navegador:
+    if con_navegador and mcp_config is not None:
+        from agente.lector_dedicado import HERRAMIENTAS
+
+        comando += [
+            "--mcp-config",
+            str(mcp_config),
+            "--strict-mcp-config",
+            "--allowedTools",
+            HERRAMIENTAS,
+        ]
+    elif con_navegador:
         comando.insert(2, "--chrome")
 
     hacer = correr or _correr

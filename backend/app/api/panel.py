@@ -196,6 +196,10 @@ def _resumir_maquina(
         "claude_token_al_dia": (
             vendedor.get("claude_token_hash") == token_hash if token_hash else None
         ),
+        # D74: con qué lee WhatsApp, y si puede leer con el navegador dedicado
+        # ("ok", "falta: …", o `None` en un agente viejo).
+        "motor_lectura": conexiones.motor_lectura(vendedor),
+        "lector_dedicado": vendedor.get("lector_dedicado"),
     }
 
 
@@ -290,6 +294,9 @@ class CambioMaquina(Estricto):
     # D72: el número de WhatsApp de la máquina, con el que se compara el
     # vinculado. Vacío lo borra (y apaga la verificación).
     telefono_linea: Annotated[str | None, Field(max_length=25)] = None
+    # D74: con qué lee WhatsApp esta máquina. "dedicado" sólo si la máquina
+    # reporta que tiene el lector instalado.
+    motor_lectura: Literal["extension", "dedicado"] | None = None
 
     @field_validator("telefono_linea")
     @classmethod
@@ -355,6 +362,17 @@ async def editar_maquina(maquina: str, cuerpo: CambioMaquina, _: Autenticado) ->
         cambios["pausa_cuota_hasta"] = None
     if cuerpo.telefono_linea is not None:
         cambios["telefono_linea"] = cuerpo.telefono_linea.strip() or None
+    if cuerpo.motor_lectura is not None:
+        if cuerpo.motor_lectura == conexiones.LECTURA_DEDICADO:
+            actual = await base["vendedores"].find_one({"maquina": maquina}, {"lector_dedicado": 1})
+            if actual is not None and not conexiones.lector_disponible(actual):
+                raise HTTPException(
+                    status.HTTP_409_CONFLICT,
+                    "esta máquina todavía no tiene el lector dedicado listo: "
+                    f"{(actual or {}).get('lector_dedicado') or 'no lo reportó'}",
+                )
+        cambios["motor_lectura"] = cuerpo.motor_lectura
+        log.info("motor_lectura_cambiado", maquina=maquina, motor=cuerpo.motor_lectura)
 
     if cuerpo.acepto_condiciones is not None:
         # Se registra cuándo, no un booleano: el día que alguien pregunte "¿desde

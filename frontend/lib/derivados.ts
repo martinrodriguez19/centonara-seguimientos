@@ -96,6 +96,10 @@ export function chipsDeMaquina(maquina: Maquina): { texto: string; nivel: Nivel 
   if (maquina.semaforos?.claude === "caida") {
     chips.push({ texto: textos.sesiones.caida(textos.sesiones.claude), nivel: "critico" });
   }
+  // D74: el modo de prueba se ve desde la grilla.
+  if (maquina.motor_lectura === "dedicado") {
+    chips.push({ texto: textos.sesiones.lectorChip, nivel: "neutro" });
+  }
   return chips;
 }
 

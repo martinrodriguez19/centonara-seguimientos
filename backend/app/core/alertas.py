@@ -519,10 +519,13 @@ async def _sesiones(base, ahora: datetime) -> list[Alerta]:
                 )
             )
 
+        dedicado = conexiones.lee_con_dedicado(vendedor)
         for sesion, codigo, que in (
             ("whatsapp", "whatsapp_desconectado", "WhatsApp"),
             ("claude_extension", "claude_desconectado", "la extensión de Claude"),
         ):
+            if dedicado:
+                break  # D74: lee con el navegador dedicado; éstas no se usan
             observacion = sesiones.get(sesion) or {}
             if observacion.get("estado") != conexiones.CAIDA:
                 continue
@@ -546,7 +549,7 @@ async def _sesiones(base, ahora: datetime) -> list[Alerta]:
             )
 
         if (
-            (config.get("modo_borrador") or "playwright") != "extension"
+            ((config.get("modo_borrador") or "playwright") != "extension" or dedicado)
             and conexiones.estado_de(vendedor, "whatsapp_motor") == conexiones.CAIDA
             and "whatsapp_sesion" not in (vendedor.get("diagnostico") or {})
         ):

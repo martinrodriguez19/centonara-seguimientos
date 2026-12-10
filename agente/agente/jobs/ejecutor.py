@@ -26,9 +26,11 @@ escribir lo decide `destinos_permitidos`.
 from __future__ import annotations
 
 from collections.abc import Awaitable, Callable
+from contextlib import AbstractAsyncContextManager
 from pathlib import Path
 from typing import Any
 
+from agente import lector_dedicado
 from agente.adaptadores import selectores
 from agente.adaptadores.simulada import PaginaSimulada
 from agente.cliente import Job
@@ -52,6 +54,7 @@ def construir(
     diagnosticar: Callable[[], Diagnostico],
     abrir_pagina: Callable[[], Awaitable[Any]] | None = None,
     asegurar_navegador: Callable[[], Awaitable[Any]] | None = None,
+    preparar_lector: Callable[[], AbstractAsyncContextManager[Any]] | None = None,
 ) -> Callable[[Job], Awaitable[dict[str, Any]]]:
     """Devuelve el ejecutor que espera `Bucle`, ya atado a esta máquina.
 
@@ -64,7 +67,42 @@ def construir(
     vive en el Chrome del vendedor, y si él lo cerró no hay extensión para
     nadie. Se inyecta por el mismo motivo, y porque en los tests nadie quiere
     que se abra un navegador de verdad.
+
+    `preparar_lector` (D74) es el otro navegador de LISTAR y BORRADORES: el
+    dedicado, con Playwright MCP. Cuál se usa lo dice `job.vigente` —el panel,
+    por máquina— y ausente es la extensión de siempre.
     """
+
+    async def _con_navegador(
+        job: Job, correr: Callable[[Path | None], Awaitable[dict[str, Any]]]
+    ) -> dict[str, Any]:
+        """Prepara el navegador que pidió el panel, y recién ahí le paga a un modelo.
+
+        ⚠️ Antes de pagarle a un modelo: sin navegador, el prompt gasta la
+        llamada para volver con `browser_no_disponible` — y la cola lo
+        reintenta tres veces.
+        """
+        if lector_dedicado.modo_de(job.vigente) == lector_dedicado.DEDICADO:
+            if preparar_lector is None:
+                return _sin_navegador("esta máquina no tiene el lector dedicado configurado")
+            async with preparar_lector() as preparado:
+                if not preparado.ok:
+                    log.error("lector_dedicado_no_disponible", detalle=preparado.problema)
+                    return _sin_navegador(
+                        f"el lector dedicado no está listo en esta máquina: {preparado.problema}"
+                    )
+                log.info("lectura_con_navegador_dedicado", tipo=job.tipo)
+                return await correr(preparado.config)
+
+        if asegurar_navegador is not None:
+            listo = await asegurar_navegador()
+            if not listo.utilizable:
+                log.error("chrome_del_vendedor_no_disponible", detalle=listo.detalle)
+                return _sin_navegador(
+                    "no se pudo abrir el Chrome de esta máquina, que es donde "
+                    f"vive la extensión: {listo.detalle}"
+                )
+        return await correr(None)
 
     async def ejecutar(job: Job) -> dict[str, Any]:
         carga = job.payload or {}
@@ -74,86 +112,63 @@ def construir(
         dispositivo = device_id() if callable(device_id) else device_id
 
         if job.tipo == "LISTAR":
-            # ⚠️ Antes de pagarle a un modelo. Con el Chrome del vendedor
-            # cerrado, el prompt gasta la llamada para volver con
-            # `browser_no_disponible` — y la cola lo reintenta tres veces.
-            if asegurar_navegador is not None:
-                listo = await asegurar_navegador()
-                if not listo.utilizable:
-                    log.error("chrome_del_vendedor_no_disponible", detalle=listo.detalle)
-                    return {
-                        "ok": False,
-                        "codigo": "NAVEGADOR_AUSENTE",
-                        "detalle": {
-                            "motivo": (
-                                "no se pudo abrir el Chrome de esta máquina, que es donde "
-                                f"vive la extensión: {listo.detalle}"
-                            )
-                        },
-                    }
 
-            resultado = await listar_job.listar(
-                n_chats=carga.get("n_chats", 20),
-                run_id=str(carga.get("run_id", "")),
-                antiguedad_min_dias=carga.get("antiguedad_min_dias", 0),
-                antiguedad_max_dias=carga.get("antiguedad_max_dias", 3650),
-                estrategia=str(carga.get("estrategia", "recientes")),
-                barrido_hasta_dias=carga.get("barrido_hasta_dias", 3650),
-                ya_vistos=list(carga.get("ya_vistos", [])),
-                device_id=dispositivo,
-                claude_bin=claude_bin,
-                carpeta=carpeta,
-            )
-            return resultado.a_reporte()
+            async def listar(mcp_config: Path | None) -> dict[str, Any]:
+                resultado = await listar_job.listar(
+                    n_chats=carga.get("n_chats", 20),
+                    run_id=str(carga.get("run_id", "")),
+                    antiguedad_min_dias=carga.get("antiguedad_min_dias", 0),
+                    antiguedad_max_dias=carga.get("antiguedad_max_dias", 3650),
+                    estrategia=str(carga.get("estrategia", "recientes")),
+                    barrido_hasta_dias=carga.get("barrido_hasta_dias", 3650),
+                    ya_vistos=list(carga.get("ya_vistos", [])),
+                    device_id=dispositivo,
+                    claude_bin=claude_bin,
+                    carpeta=carpeta,
+                    mcp_config=mcp_config,
+                )
+                return resultado.a_reporte()
+
+            return await _con_navegador(job, listar)
 
         if job.tipo == "BORRADORES":
             # El pase único: leer el chat y dejar el borrador ahí mismo, con la
             # extensión — y con `enviar` (D52), mandarlo. Igual que LISTAR, corre en el Chrome
             # del vendedor — y con el mismo guard: sin navegador no se le paga
             # a un modelo para que descubra que no hay navegador.
-            if asegurar_navegador is not None:
-                listo = await asegurar_navegador()
-                if not listo.utilizable:
-                    log.error("chrome_del_vendedor_no_disponible", detalle=listo.detalle)
-                    return {
-                        "ok": False,
-                        "codigo": "NAVEGADOR_AUSENTE",
-                        "detalle": {
-                            "motivo": (
-                                "no se pudo abrir el Chrome de esta máquina, que es donde "
-                                f"vive la extensión: {listo.detalle}"
-                            )
-                        },
-                    }
 
-            resultado = await borradores_job.dejar_borradores(
-                n_chats=carga.get("n_chats", 6),
-                run_id=str(carga.get("run_id", "")),
-                antiguedad_min_dias=carga.get("antiguedad_min_dias", 0),
-                antiguedad_max_dias=carga.get("antiguedad_max_dias", 3650),
-                estrategia=str(carga.get("estrategia", "recientes")),
-                barrido_hasta_dias=carga.get("barrido_hasta_dias", 3650),
-                orden=str(carga.get("orden", "mas_nuevos_primero")),
-                ventana_hasta_dias=carga.get("ventana_hasta_dias", 3650),
-                ya_vistos=list(carga.get("ya_vistos", [])),
-                no_escribir=list(carga.get("no_escribir", [])),
-                no_escribir_numeros=list(carga.get("no_escribir_numeros", [])),
-                solo_numeros=list(carga.get("solo_numeros", [])),
-                contexto_empresa=str(carga.get("contexto_empresa", "")),
-                largo_maximo=carga.get("largo_maximo", 600),
-                max_visitas=carga.get("max_visitas", 20),
-                frases_prohibidas=list(carga.get("frases_prohibidas", [])),
-                palabras_veto=list(carga.get("palabras_veto", [])),
-                mensaje_post_compra=bool(carga.get("mensaje_post_compra", True)),
-                post_venta_ofrecer=str(carga.get("post_venta_ofrecer", "")),
-                etiquetas=list(carga.get("etiquetas", [])),
-                enviar=bool(carga.get("enviar", False)),
-                enviar_hasta=carga.get("enviar_hasta"),
-                device_id=dispositivo,
-                claude_bin=claude_bin,
-                carpeta=carpeta,
-            )
-            return resultado.a_reporte()
+            async def borradores(mcp_config: Path | None) -> dict[str, Any]:
+                resultado = await borradores_job.dejar_borradores(
+                    n_chats=carga.get("n_chats", 6),
+                    run_id=str(carga.get("run_id", "")),
+                    antiguedad_min_dias=carga.get("antiguedad_min_dias", 0),
+                    antiguedad_max_dias=carga.get("antiguedad_max_dias", 3650),
+                    estrategia=str(carga.get("estrategia", "recientes")),
+                    barrido_hasta_dias=carga.get("barrido_hasta_dias", 3650),
+                    orden=str(carga.get("orden", "mas_nuevos_primero")),
+                    ventana_hasta_dias=carga.get("ventana_hasta_dias", 3650),
+                    ya_vistos=list(carga.get("ya_vistos", [])),
+                    no_escribir=list(carga.get("no_escribir", [])),
+                    no_escribir_numeros=list(carga.get("no_escribir_numeros", [])),
+                    solo_numeros=list(carga.get("solo_numeros", [])),
+                    contexto_empresa=str(carga.get("contexto_empresa", "")),
+                    largo_maximo=carga.get("largo_maximo", 600),
+                    max_visitas=carga.get("max_visitas", 20),
+                    frases_prohibidas=list(carga.get("frases_prohibidas", [])),
+                    palabras_veto=list(carga.get("palabras_veto", [])),
+                    mensaje_post_compra=bool(carga.get("mensaje_post_compra", True)),
+                    post_venta_ofrecer=str(carga.get("post_venta_ofrecer", "")),
+                    etiquetas=list(carga.get("etiquetas", [])),
+                    enviar=bool(carga.get("enviar", False)),
+                    enviar_hasta=carga.get("enviar_hasta"),
+                    device_id=dispositivo,
+                    claude_bin=claude_bin,
+                    carpeta=carpeta,
+                    mcp_config=mcp_config,
+                )
+                return resultado.a_reporte()
+
+            return await _con_navegador(job, borradores)
 
         if job.tipo == "RESOLVER":
             # Sólo lectura sobre el navegador dedicado. No pasa por el guard de
@@ -205,6 +220,10 @@ def construir(
         }
 
     return ejecutar
+
+
+def _sin_navegador(motivo: str) -> dict[str, Any]:
+    return {"ok": False, "codigo": "NAVEGADOR_AUSENTE", "detalle": {"motivo": motivo}}
 
 
 async def _enviar(

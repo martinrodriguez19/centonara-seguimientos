@@ -91,8 +91,15 @@ class Sesiones:
 
     # -- lo que dicen los jobs ------------------------------------------------
 
-    def resultado_de_job(self, tipo: str, resultado: dict[str, Any]) -> None:
-        """Lo que un job terminado dice de las sesiones que usó."""
+    def resultado_de_job(
+        self, tipo: str, resultado: dict[str, Any], *, dedicado: bool = False
+    ) -> None:
+        """Lo que un job terminado dice de las sesiones que usó.
+
+        `dedicado` (D74): LISTAR o BORRADORES corrió en el navegador dedicado,
+        no con la extensión. Lo que dice es de `whatsapp_motor`, y nada de la
+        extensión ni del WhatsApp del Chrome del vendedor.
+        """
         codigo = resultado.get("codigo")
         ok = bool(resultado.get("ok"))
         motivo = str((resultado.get("detalle") or {}).get("motivo") or "")[:200]
@@ -108,7 +115,12 @@ class Sesiones:
             #  Claude Code contestó algo con sentido: tiene sesión.
             self.observar("claude_cli", OK, "job")
 
-        if tipo in ("LISTAR", "BORRADORES"):
+        if tipo in ("LISTAR", "BORRADORES") and dedicado:
+            if ok:
+                self.observar("whatsapp_motor", OK, "job")
+            elif codigo == "SESION_CAIDA":
+                self.observar("whatsapp_motor", CAIDA, "job", motivo)
+        elif tipo in ("LISTAR", "BORRADORES"):
             if ok:
                 self.observar("whatsapp", OK, "job")
                 self.observar("claude_extension", OK, "job")

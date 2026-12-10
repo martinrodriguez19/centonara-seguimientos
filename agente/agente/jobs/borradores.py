@@ -32,6 +32,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+from agente import lector_dedicado
 from agente.jobs.claude_code import (
     MARCA_CHAT,
     TIMEOUT_BORRADORES,
@@ -300,6 +301,7 @@ async def dejar_borradores(
     enviar_hasta: str | None = None,
     ahora: datetime | None = None,
     invocador=invocar,
+    mcp_config: Path | None = None,
 ) -> Resultado:
     """Una tanda del pase único: hasta `n_chats` borradores dejados.
 
@@ -331,8 +333,12 @@ async def dejar_borradores(
     apriete enviar, **hasta** `enviar_hasta`: pasado eso —una Mac que se
     prende a las 21 con una tanda de las 17— se dejan borradores, y lo decide
     esta función en Python, no el modelo.
+
+    Con `mcp_config` (D74) trabaja en el navegador dedicado en vez de con la
+    extensión: sin deviceId, y con el PASO 0 del prompt cambiado.
     """
-    if not device_id:
+    dedicado = mcp_config is not None
+    if not device_id and not dedicado:
         # Problema #5 del MVP: con más de un Chrome conectado a la cuenta,
         # headless elige cualquiera — y puede ser el WhatsApp de otra persona.
         return Resultado(
@@ -412,6 +418,10 @@ async def dejar_borradores(
             "POST_VENTA": post_venta,
         },
     )
+    extra: dict[str, Any] = {}
+    if dedicado:
+        prompt = lector_dedicado.adaptar_prompt(prompt)
+        extra["mcp_config"] = mcp_config
 
     invocacion = await invocador(
         prompt,
@@ -421,13 +431,14 @@ async def dejar_borradores(
         timeout=TIMEOUT_BORRADORES,
         #  D67.2: la salida en vivo, para que un TIMEOUT no pierda lo hecho.
         en_vivo=True,
+        **extra,
     )
     if not invocacion.ok and invocacion.codigo == "TIMEOUT":
         return _desde_timeout(invocacion, enviar=envia)
     if not invocacion.ok:
         return _desde_invocacion(invocacion)
 
-    return _interpretar(invocacion, run_id=run_id, enviar=envia)
+    return _interpretar(invocacion, run_id=run_id, enviar=envia, dedicado=dedicado)
 
 
 def _vencido(enviar_hasta: str | None, *, ahora: datetime | None) -> bool:
@@ -603,7 +614,9 @@ def chats_anotados(salida: str) -> list[dict[str, Any]]:
     return list(por_nombre.values())
 
 
-def _interpretar(invocacion: Invocacion, *, run_id: str, enviar: bool = False) -> Resultado:
+def _interpretar(
+    invocacion: Invocacion, *, run_id: str, enviar: bool = False, dedicado: bool = False
+) -> Resultado:
     datos = invocacion.datos or {}
     comunes = {
         "raw": invocacion.raw,
@@ -634,7 +647,11 @@ def _interpretar(invocacion: Invocacion, *, run_id: str, enviar: bool = False) -
             False,
             codigo,
             {
-                "motivo": QUE_SIGNIFICA.get(motivo, motivo),
+                "motivo": (
+                    lector_dedicado.QUE_SIGNIFICA[motivo]
+                    if dedicado and motivo in lector_dedicado.QUE_SIGNIFICA
+                    else QUE_SIGNIFICA.get(motivo, motivo)
+                ),
                 "codigo_del_prompt": motivo,
                 "detalle": str(datos.get("detalle", ""))[:500],
                 #  Lo que se alcanzó a visitar antes del error viaja igual: son

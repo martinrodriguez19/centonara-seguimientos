@@ -250,7 +250,15 @@ class TestPublico:
         cuerpo = respuesta.json()
         assert set(cuerpo) == {"maquinas", "pedir_codigo_a"}
         [maquina] = cuerpo["maquinas"]  # la inactiva no aparece
-        assert set(maquina) == {"maquina", "nombre", "estado", "whatsapp", "claude", "reconexion"}
+        assert set(maquina) == {
+            "maquina",
+            "nombre",
+            "estado",
+            "whatsapp",
+            "claude",
+            "reconexion",
+            "dedicado",  # D74
+        }
         assert maquina["whatsapp"] == "caida"
         assert maquina["estado"] == "viva"
         assert "5036" not in respuesta.text  # ningún número, ni el detalle

@@ -13,6 +13,7 @@ un sistema en particular, sin `os.system`, sin nada que dependa del SO.
 
 import argparse
 import asyncio
+import contextlib
 import os
 import platform
 import signal
@@ -27,6 +28,7 @@ from pydantic import ValidationError
 from agente import (
     __version__,
     diagnostico,
+    lector_dedicado,
     notificar,
     perfiles,
     reinicio,
@@ -612,7 +614,62 @@ def _abrir_pagina(config: Configuracion):
                 estado["pagina"] = pagina
             return PaginaWhatsApp(pagina)
 
+    @contextlib.asynccontextmanager
+    async def liberar():
+        """D74: el perfil dedicado, libre para el lector, mientras dure el bloque.
+
+        Chrome no abre dos veces la misma carpeta de datos, y el navegador del
+        motor queda vivo mientras viva el agente. Para que Playwright MCP la
+        pueda abrir, se cierra el del motor y se retiene el candado: la vigía
+        y los envíos esperan. El próximo `abrir()` lo vuelve a levantar.
+        """
+        async with candado:
+            pagina = estado.get("pagina")
+            if pagina is not None and not pagina.is_closed():
+                with contextlib.suppress(Exception):
+                    await pagina.context.close()
+            estado["pagina"] = None
+            yield
+
+    abrir.liberar = liberar  # type: ignore[attr-defined]
     return abrir
+
+
+def _preparar_lector(config: Configuracion, abrir_pagina):
+    """D74: lo que necesita un LISTAR o BORRADORES con el navegador dedicado.
+
+    Devuelve un context manager que entrega un `lector_dedicado.Preparado`: la
+    config de `--mcp-config`, o por qué no se puede. Mientras el bloque dura,
+    el perfil dedicado es del lector.
+    """
+    from agente import lector_dedicado
+    from agente.adaptadores import conexion
+
+    @contextlib.asynccontextmanager
+    async def preparar():
+        disponibilidad = lector_dedicado.disponible(
+            node_bin=config.node_bin, chrome_bin=config.chrome_bin
+        )
+        if not disponibilidad.ok:
+            yield lector_dedicado.Preparado(None, disponibilidad.detalle)
+            return
+        try:
+            archivo = lector_dedicado.escribir_config(
+                carpeta_perfil=conexion.carpeta_dedicada(config.navegador_dir),
+                node_bin=config.node_bin,
+                chrome_bin=config.chrome_bin,
+            )
+        except OSError as error:
+            yield lector_dedicado.Preparado(None, f"no se pudo escribir la config: {error}")
+            return
+        liberar = getattr(abrir_pagina, "liberar", None)
+        if liberar is None:
+            yield lector_dedicado.Preparado(archivo, "")
+            return
+        async with liberar():
+            yield lector_dedicado.Preparado(archivo, "")
+
+    return preparar
 
 
 # Cuánto espera el navegador dedicado a que alguien escanee su QR (D24, D70).
@@ -731,7 +788,11 @@ async def _trabajar(config: Configuracion, parar: threading.Event, *, modo: str)
         debe_reiniciar=lambda: reinicio.cambio_la_version(CARPETA_AGENTE, __version__),
         al_registrar=marcar_vivo,
         al_horarios=recibir_horarios,
-        al_terminar=lambda job, resultado: estado_sesiones.resultado_de_job(job.tipo, resultado),
+        al_terminar=lambda job, resultado: estado_sesiones.resultado_de_job(
+            job.tipo,
+            resultado,
+            dedicado=lector_dedicado.modo_de(job.vigente) == lector_dedicado.DEDICADO,
+        ),
         ejecutor=ejecutor.construir(
             claude_bin=config.claude_bin,
             device_id=device_id,
@@ -744,6 +805,8 @@ async def _trabajar(config: Configuracion, parar: threading.Event, *, modo: str)
             # El Chrome del vendedor, donde vive la extensión que usa `LISTAR`.
             # En simulado no se toca ningún navegador.
             asegurar_navegador=None if modo == "simulado" else _asegurar_navegador(config),
+            # D74: el navegador dedicado para leer, si el panel lo pide.
+            preparar_lector=None if modo == "simulado" else _preparar_lector(config, abrir_pagina),
         ),
     )
     fin = asyncio.Event()
@@ -782,6 +845,11 @@ async def _trabajar(config: Configuracion, parar: threading.Event, *, modo: str)
             "sesiones": estado_sesiones.a_dict(),
             "claude_token_hash": token_claude.reportado(),
             "acciones_hechas": reconexion.hechas() if reconexion is not None else [],
+            # D74: si esta máquina puede leer con el navegador dedicado. El
+            # panel no deja elegir ese modo si dice que no.
+            "lector_dedicado": lector_dedicado.disponible(
+                node_bin=config.node_bin, chrome_bin=config.chrome_bin
+            ).para_latido(),
         }
 
     def vigilar_apagado() -> None:
@@ -791,6 +859,13 @@ async def _trabajar(config: Configuracion, parar: threading.Event, *, modo: str)
         fin.set()
 
     threading.Thread(target=vigilar_apagado, daemon=True).start()
+    if modo != "simulado":
+        # D74: el lector dedicado se instala solo si falta y hay Node. En un
+        # hilo: `npm install` tarda, y el agente tiene que latir mientras.
+        threading.Thread(
+            target=lambda: lector_dedicado.asegurar_instalado(node_bin=config.node_bin),
+            daemon=True,
+        ).start()
 
     async def bucle_hasta_el_fin() -> None:
         # Si el bucle para por su cuenta —el código en disco cambió (D46)—,
