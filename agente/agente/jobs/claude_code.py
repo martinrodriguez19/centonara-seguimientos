@@ -140,22 +140,32 @@ def _correr(comando: list[str], prompt: str, *, timeout: float, cwd: Path) -> Sa
         errors="replace",
         timeout=timeout,
         cwd=str(cwd),
-        env=_entorno_de_claude(),
+        env=_entorno_de_claude(con_token="--chrome" not in comando),
         check=False,
     )
     return Salida(proceso.returncode, proceso.stdout or "", proceso.stderr or "")
 
 
-def _entorno_de_claude() -> dict[str, str]:
+def _entorno_de_claude(*, con_token: bool = True) -> dict[str, str]:
     """El entorno del subproceso: el del agente, más el token de larga duración si hay.
 
     El token vive en el `.env` de la máquina y `Configuracion` lo lee, pero no lo
     exporta al proceso: hay que pasárselo a `claude` a mano. Sin token configurado
     el entorno es el heredado, idéntico al de antes. **El valor nunca se loguea.**
+
+    ⚠️ `con_token=False` para `--chrome` (D75): con el token de `setup-token`,
+    Claude Code apaga la integración con Chrome aunque se pase `--chrome` —"la
+    extensión no se puede autenticar con esas credenciales" (docs de Claude
+    Code, Chrome → Prerequisites)—. Todo job por la extensión volvía con
+    `browser_no_disponible`. Ahí `claude` usa la sesión de `/login` de la
+    máquina, y el token queda para lo que no usa la extensión.
     """
     from agente import token_claude
 
     entorno = dict(os.environ)
+    if not con_token:
+        entorno.pop(VARIABLE_TOKEN, None)
+        return entorno
     #  D73: el que llegó del panel en este proceso gana sobre el del `.env`.
     token = token_claude.vigente()
     if token:

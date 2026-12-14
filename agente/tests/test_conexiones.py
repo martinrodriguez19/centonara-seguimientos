@@ -312,6 +312,32 @@ class TestToken:
         token_claude._recibido = TOKEN
         assert claude_code._entorno_de_claude()["CLAUDE_CODE_OAUTH_TOKEN"] == TOKEN
 
+    def test_con_chrome_no_va_el_token(self, monkeypatch):
+        #  D75: con el token, Claude Code apaga `--chrome`. Ni el del panel ni
+        #  uno heredado del entorno.
+        from agente.jobs import claude_code
+
+        token_claude._recibido = TOKEN
+        monkeypatch.setenv("CLAUDE_CODE_OAUTH_TOKEN", TOKEN)
+        assert "CLAUDE_CODE_OAUTH_TOKEN" not in claude_code._entorno_de_claude(con_token=False)
+
+    def test_el_comando_con_chrome_sale_sin_token(self, monkeypatch, tmp_path: Path):
+        from agente.jobs import claude_code
+
+        token_claude._recibido = TOKEN
+        entornos: list[dict] = []
+
+        class Proceso:
+            returncode, stdout, stderr = 0, "", ""
+
+        monkeypatch.setattr(
+            claude_code.subprocess, "run", lambda *a, **k: entornos.append(k["env"]) or Proceso()
+        )
+        claude_code._correr(["claude", "-p", "--chrome"], "", timeout=1, cwd=tmp_path)
+        claude_code._correr(["claude", "-p"], "", timeout=1, cwd=tmp_path)
+        assert "CLAUDE_CODE_OAUTH_TOKEN" not in entornos[0]
+        assert entornos[1]["CLAUDE_CODE_OAUTH_TOKEN"] == TOKEN
+
 
 # ---------------------------------------------------------------------------
 # Con un backend que todavía no se actualizó
