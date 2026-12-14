@@ -1833,3 +1833,20 @@ extensión, o que la sesión de WhatsApp dedicada se caiga más seguido que la d
 | PyInstaller con autoactualización firmada | En macOS, Gatekeeper vuelve a poner el binario en cuarentena en cada reemplazo. Con pocas máquinas, `git pull` es más corto |
 | Multi-cliente | Un solo cliente. Se revisa si aparece un segundo |
 | App móvil | El panel es responsive |
+
+### D75 — `--chrome` corre sin el token de `setup-token` *(14/12/2026; corrige D73)*
+
+**Contexto.** Después de D73 todas las máquinas marcaron la extensión como caída, aun después de
+volver a iniciar sesión en ella en persona. La documentación de Claude Code (Chrome →
+Prerequisites) lo dice: con un token de `claude setup-token`, Claude Code apaga la integración
+con Chrome aunque se pase `--chrome`, porque la extensión no se puede autenticar con esas
+credenciales. Cada LISTAR, BORRADORES y sonda volvía con `browser_no_disponible`.
+
+**Decisión.** `claude_code._correr` no pasa `CLAUDE_CODE_OAUTH_TOKEN` (ni el del panel ni uno
+heredado) a un comando con `--chrome`: ahí `claude` usa la sesión de `/login` de la máquina, que
+tiene que ser de la misma cuenta y organización que la extensión. El token sigue para lo que no
+usa la extensión (REDACTAR) y para el lector dedicado (D74), que no pasa por `--chrome`.
+
+**Consecuencias.** Mientras se lea por la extensión, cada máquina necesita `/login` vigente en
+Claude Code además de la sesión de la extensión: el token no saca la visita por el vencimiento.
+Lo que la saca es D74.
