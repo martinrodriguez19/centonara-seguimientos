@@ -104,8 +104,9 @@ def motivo_de_exclusion(vendedor: dict[str, Any], *, ahora: datetime) -> str | N
     latido = vendedor.get("ultimo_latido")
     if latido is None or _utc(latido) < ahora - timedelta(minutes=MINUTOS_SIN_LATIDO):
         return "sin_latido"
-    # D69.4: WhatsApp o la extensión caídos según un job o la sonda. Entrar sería
-    # fallar en la primera tanda; afuera, la repesca completa cuando se reconecte.
+    # D69.4: WhatsApp caído según un job o la sonda. Entrar sería fallar en la
+    # primera tanda; afuera, la repesca completa cuando se reconecte. La extensión
+    # de Claude caída no saca a nadie (D76): se intenta igual.
     return conexiones.excluida_por_sesion(vendedor)
 
 
