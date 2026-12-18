@@ -429,9 +429,9 @@ async def _sesiones(base, ahora: datetime) -> list[Alerta]:
     """Las sesiones de cada máquina activa (D69-D73).
 
     Urgente lo que frena trabajo o pide al dueño: la línea equivocada, Claude
-    Code sin sesión, un vendedor esperando el código de Claude, y WhatsApp o la
-    extensión caídos según un job (la máquina queda afuera de la corrida). Aviso
-    lo que dijo la lectura del disco: la máquina sigue trabajando.
+    Code sin sesión, un vendedor esperando el código de Claude, y WhatsApp caído
+    según un job (la máquina queda afuera de la corrida). Aviso lo que no la saca
+    de la corrida: la extensión caída (D76) y lo que dijo la lectura del disco.
     """
     from app.core import configuracion
 
@@ -531,7 +531,9 @@ async def _sesiones(base, ahora: datetime) -> list[Alerta]:
                 continue
             if sesion == "claude_extension" and pedido is not None and not resuelta:
                 continue  # ya la cubre "está entrando a Claude"
-            frena = observacion.get("fuente") in conexiones.CON_AUTORIDAD
+            es_extension = sesion == "claude_extension"
+            #  D76: la extensión caída no saca a la máquina de las corridas.
+            frena = not es_extension and observacion.get("fuente") in conexiones.CON_AUTORIDAD
             alertas.append(
                 Alerta(
                     Nivel.URGENTE if frena else Nivel.AVISO,
@@ -540,6 +542,9 @@ async def _sesiones(base, ahora: datetime) -> list[Alerta]:
                     (
                         "Queda afuera de las corridas hasta que se reconecte."
                         if frena
+                        else "Entra igual a las corridas y se intenta usarla. Si la "
+                        "reconectaste, se corrige con el próximo trabajo que salga bien."
+                        if es_extension
                         else "La computadora lo detectó; sigue trabajando hasta confirmarlo."
                     )
                     + (f" ({observacion.get('detalle')})" if observacion.get("detalle") else ""),

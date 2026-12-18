@@ -473,6 +473,7 @@ export const textos = {
       // D72, D69.4: lo que dijo la máquina de sus sesiones.
       linea_equivocada: "tiene vinculado un WhatsApp que no es el de su línea",
       sin_whatsapp: "tenía WhatsApp desconectado",
+      // Desde D76 ya no se usa; queda para las corridas viejas.
       sin_claude: "tenía Claude desconectado en Chrome",
     } as Record<string, string>,
     afueraAusente: (hora: string) => `dejó de dar señales a mitad de la corrida (${hora}) y se le cortó el trabajo`,

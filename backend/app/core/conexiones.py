@@ -226,6 +226,12 @@ def excluida_por_sesion(vendedor: dict[str, Any]) -> str | None:
     Sólo lo que dijo un job o la sonda. Si la heurística del disco se equivoca,
     la máquina sigue entrando y el job dice la verdad.
 
+    **La extensión de Claude caída no excluye** (D76): ese estado puede quedar
+    viejo —reconectada en persona, la máquina lo sigue viendo caído hasta que un
+    job o la sonda la usen— y afuera de las corridas ningún job lo corrige. Se
+    intenta igual: si de verdad no está, el job falla una sola vez
+    (`NAVEGADOR_AUSENTE` no se reintenta).
+
     Con el lector dedicado (D74) lo que importa es el WhatsApp del navegador
     dedicado: la extensión y el Chrome del vendedor no se usan para leer.
     """
@@ -233,8 +239,6 @@ def excluida_por_sesion(vendedor: dict[str, Any]) -> str | None:
         return "sin_whatsapp" if _caida_con_autoridad(vendedor, "whatsapp_motor") else None
     if _caida_con_autoridad(vendedor, "whatsapp"):
         return "sin_whatsapp"
-    if _caida_con_autoridad(vendedor, "claude_extension"):
-        return "sin_claude"
     return None
 
 

@@ -110,9 +110,18 @@ class TestExclusion:
         vendedor = self._vendedor(whatsapp={"estado": "caida", "fuente": "disco"})
         assert corridas.motivo_de_exclusion(vendedor, ahora=AHORA) is None
 
-    def test_la_extension_caida_segun_la_sonda(self):
-        vendedor = self._vendedor(claude_extension={"estado": "caida", "fuente": "sonda"})
-        assert corridas.motivo_de_exclusion(vendedor, ahora=AHORA) == "sin_claude"
+    @pytest.mark.parametrize("fuente", ["job", "sonda"])
+    def test_la_extension_caida_no_saca_de_la_corrida(self, fuente):
+        #  D76: el estado puede ser viejo, y afuera ningún job lo corrige.
+        vendedor = self._vendedor(claude_extension={"estado": "caida", "fuente": fuente})
+        assert corridas.motivo_de_exclusion(vendedor, ahora=AHORA) is None
+
+    def test_con_la_extension_caida_whatsapp_sigue_mandando(self):
+        vendedor = self._vendedor(
+            claude_extension={"estado": "caida", "fuente": "job"},
+            whatsapp={"estado": "caida", "fuente": "job"},
+        )
+        assert corridas.motivo_de_exclusion(vendedor, ahora=AHORA) == "sin_whatsapp"
 
     def test_la_linea_equivocada_pausa_y_saca(self):
         vendedor = {
@@ -413,6 +422,10 @@ class TestAlertas:
             {"maquina": "mac-sofia"}, {"$set": {"sesiones.whatsapp.fuente": "disco"}}
         )
         assert (await self._codigos(base))["whatsapp_desconectado"] == "aviso"
+
+    async def test_la_extension_caida_es_aviso_porque_se_intenta_igual(self, base):
+        await alta(base, sesiones={"claude_extension": {"estado": "caida", "fuente": "job"}})
+        assert (await self._codigos(base))["claude_desconectado"] == "aviso"
 
     async def test_el_dueno_se_entera_de_que_tiene_que_pasar_el_codigo(self, base):
         await alta(base, sesiones={"claude_extension": {"estado": "caida", "fuente": "job"}})

@@ -25,8 +25,8 @@ Además, solo, sin que nadie apriete nada:
 - si WhatsApp se cae con la máquina despierta, abre la ventana del QR —a lo
   sumo una vez cada `HORAS_ENTRE_APERTURAS`—;
 - si un job dijo que WhatsApp o la extensión se cayeron, vuelve a verificar un
-  rato después, por si fue un tropiezo (la máquina queda afuera de las corridas
-  mientras tanto, D69.4).
+  rato después, por si fue un tropiezo (con WhatsApp caído la máquina queda
+  afuera de las corridas mientras tanto, D69.4; con la extensión no, D76).
 
 Nada de esto puede tumbar al agente: cada paso se protege solo.
 """

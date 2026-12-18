@@ -1850,3 +1850,22 @@ usa la extensión (REDACTAR) y para el lector dedicado (D74), que no pasa por `-
 **Consecuencias.** Mientras se lea por la extensión, cada máquina necesita `/login` vigente en
 Claude Code además de la sesión de la extensión: el token no saca la visita por el vencimiento.
 Lo que la saca es D74.
+
+---
+
+### D76 — La extensión caída no saca a la máquina de las corridas *(18/12/2026; revisa D69.4)*
+
+**Contexto.** Después de D75 y de volver a conectar las extensiones, algunas máquinas seguían
+figurando con Claude desconectado. El estado es el último que vio un job o la sonda, no una
+lectura en vivo: reconectar a mano no lo cambia. Y con D69.4 la máquina quedaba afuera de las
+corridas, así que ningún job podía corregirlo. Es lo que D69 anotó como motivo para revertir.
+
+**Decisión.** `claude_extension` caída ya no excluye, la haya visto quien la haya visto: la máquina
+entra y el job lo intenta. Si sale bien, el estado pasa solo a conectado. La alerta baja de urgente
+a aviso. WhatsApp caído y la línea equivocada (D72) siguen excluyendo.
+
+**Consecuencias.** Una máquina con la extensión realmente caída gasta un intento por corrida:
+`NAVEGADOR_AUSENTE` no se reintenta (D66.2).
+
+**Qué la revertiría.** Que esos intentos fallidos gasten una cuota que haga falta.
+
